@@ -1,4 +1,4 @@
-
+from huggingface_hub import hf_hub_download
 import os
 import io
 import time
@@ -11,7 +11,10 @@ from torchvision import transforms
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile, File, HTTPException
 
-MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "best_model.pth")
+MODEL_PATH = hf_hub_download(
+    repo_id="Bilalqau/lab8-chest-xray-resnet18",
+    filename="best_model.pth"
+)
 
 device = torch.device("cpu")
 image_model = None
