@@ -7,3 +7,4 @@ pillow
 python-multipart
 pytest
 httpx
+huggingface_hub
