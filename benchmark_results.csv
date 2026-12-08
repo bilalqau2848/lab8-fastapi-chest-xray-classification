@@ -1,0 +1,7 @@
+Metric,Result
+Successful Requests,50
+Average Latency (ms),67.09
+P50 Latency (ms),66.49
+P95 Latency (ms),70.95
+Maximum Latency (ms),81.21
+Device,cpu
