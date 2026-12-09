@@ -1,10 +1,9 @@
-
 fastapi
 uvicorn
-torch
-torchvision
 pillow
 python-multipart
+numpy
+onnxruntime
+huggingface_hub
 pytest
 httpx
-huggingface_hub
