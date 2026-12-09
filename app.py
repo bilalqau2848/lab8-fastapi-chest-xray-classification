@@ -1,64 +1,37 @@
+
 from huggingface_hub import hf_hub_download
-import os
 import io
 import time
-import torch
-import torch.nn as nn
-import torchvision
+import re
+import numpy as np
+import onnxruntime as ort
 
 from PIL import Image, UnidentifiedImageError
-from torchvision import transforms
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Form
 
 MODEL_PATH = hf_hub_download(
     repo_id="Bilalqau/lab8-chest-xray-resnet18",
-    filename="best_model.pth"
+    filename="best_model.onnx"
 )
 
-device = torch.device("cpu")
 image_model = None
 MAX_BYTES = 5 * 1024 * 1024
 
-# IMPORTANT:
-# Verify this preprocessing against your original Lab 6 code.
-transform = transforms.Compose([
-    transforms.Grayscale(num_output_channels=1),
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize(mean=[0.5], std=[0.5])
-])
-
 
 def load_image_model():
-
-    model = torchvision.models.resnet18(weights=None)
-
-    model.conv1 = nn.Conv2d(
-        1, 64, kernel_size=7, stride=2, padding=3, bias=False
+    return ort.InferenceSession(
+        MODEL_PATH,
+        providers=["CPUExecutionProvider"]
     )
-
-    model.fc = nn.Linear(512, 1)
-
-    checkpoint = torch.load(MODEL_PATH, map_location=device)
-    model.load_state_dict(checkpoint)
-
-    model.to(device)
-    model.eval()
-
-    return model
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
     global image_model
     image_model = load_image_model()
-
-    print("ResNet18 model loaded successfully!")
-
+    print("ONNX ResNet18 model loaded successfully!")
     yield
-
     image_model = None
 
 
@@ -72,18 +45,16 @@ app = FastAPI(
 
 @app.get("/health")
 def health():
-
     return {
         "status": "healthy",
         "model_loaded": image_model is not None,
-        "model": "ResNet18",
+        "model": "ResNet18 ONNX",
         "classes": ["Normal", "Pneumonia"]
     }
 
 
 @app.post("/predict")
 async def predict(file: UploadFile = File(...)):
-
     if file.content_type not in ["image/jpeg", "image/png"]:
         raise HTTPException(
             status_code=415,
@@ -99,7 +70,8 @@ async def predict(file: UploadFile = File(...)):
         )
 
     try:
-        image = Image.open(io.BytesIO(contents)).convert("RGB")
+        image = Image.open(io.BytesIO(contents)).convert("L")
+        image = image.resize((224, 224), Image.Resampling.BILINEAR)
     except (UnidentifiedImageError, OSError):
         raise HTTPException(
             status_code=400,
@@ -114,11 +86,17 @@ async def predict(file: UploadFile = File(...)):
 
     start_time = time.perf_counter()
 
-    input_tensor = transform(image).unsqueeze(0).to(device)
+    array = np.asarray(image, dtype=np.float32) / 255.0
+    array = (array - 0.5) / 0.5
+    input_array = array[np.newaxis, np.newaxis, :, :]
 
-    with torch.no_grad():
-        output = image_model(input_tensor)
-        p_pneumonia = torch.sigmoid(output).item()
+    output = image_model.run(
+        ["output"],
+        {"input": input_array}
+    )[0]
+
+    logit = float(output[0][0])
+    p_pneumonia = 1.0 / (1.0 + np.exp(-logit))
 
     latency_ms = (time.perf_counter() - start_time) * 1000
 
@@ -136,19 +114,13 @@ async def predict(file: UploadFile = File(...)):
     }
 
 
-import re
-from fastapi import Form
-
-
 @app.post("/analyze")
 async def analyze(
     file: UploadFile = File(...),
     note: str = Form("")
 ):
-    # Perform image classification
     image_result = await predict(file)
 
-    # Mask email addresses and phone numbers in the note
     safe_note = re.sub(
         r'\b[\w.+-]+@[\w.-]+\.\w+\b',
         '[EMAIL REDACTED]',
