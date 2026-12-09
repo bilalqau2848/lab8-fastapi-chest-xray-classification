@@ -1,4 +1,7 @@
-
+import os
+os.environ["HF_HOME"] = "/tmp"
+os.environ["HF_HUB_CACHE"] = "/tmp/hf_cache"
+os.environ["XET_CACHE"] = "/tmp/xet_cache"
 from huggingface_hub import hf_hub_download
 import io
 import time
