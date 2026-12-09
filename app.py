@@ -12,9 +12,9 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Form
 
 MODEL_PATH = hf_hub_download(
     repo_id="Bilalqau/lab8-chest-xray-resnet18",
-    filename="best_model.onnx"
+    filename="best_model.onnx",
+    cache_dir="/tmp/huggingface"
 )
-
 image_model = None
 MAX_BYTES = 5 * 1024 * 1024
 
